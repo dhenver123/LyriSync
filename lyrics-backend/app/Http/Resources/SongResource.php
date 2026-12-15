@@ -22,6 +22,10 @@ class SongResource extends JsonResource
             'album_name' => $this->album_name,
             'duration' => $this->duration,
             'instrumental' => $this->instrumental,
+            'position' => $this->whenPivotLoaded(
+                'playlist_song',
+                fn (): int => (int) $this->pivot->position
+            ),
         ];
     }
 }

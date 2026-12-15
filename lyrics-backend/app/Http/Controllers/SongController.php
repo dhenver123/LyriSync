@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SongSearchRequest;
 use App\Http\Resources\SongResource;
-use App\Models\Song;
 use App\Services\LrclibException;
 use App\Services\LrclibNoResultsException;
 use App\Services\LrclibNotFoundException;
 use App\Services\LrclibService;
+use App\Services\SongCacheService;
 use App\Support\LrcParser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +17,7 @@ class SongController extends Controller
 {
     public function __construct(
         private readonly LrclibService $lrclib,
+        private readonly SongCacheService $songCache,
         private readonly LrcParser $lrcParser
     ) {
     }
@@ -58,45 +59,30 @@ class SongController extends Controller
 
     public function show(int $lrclibId, Request $request): JsonResponse
     {
-        $song = Song::where('lrclib_id', $lrclibId)->first();
+        try {
+            $song = $this->songCache->findOrFetch($lrclibId);
+        } catch (LrclibNotFoundException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'data' => null,
+            ], 404);
+        } catch (LrclibException $exception) {
+            report($exception);
 
-        if (! $song) {
-            try {
-                $lrclibSong = $this->lrclib->getById($lrclibId);
-            } catch (LrclibNotFoundException $exception) {
-                return response()->json([
-                    'message' => $exception->getMessage(),
-                    'data' => null,
-                ], 404);
-            } catch (LrclibException $exception) {
-                report($exception);
-
-                return response()->json([
-                    'message' => 'Lyrics are temporarily unavailable. Please try again later.',
-                    'data' => null,
-                ], 502);
-            }
-
-            $song = Song::updateOrCreate(
-                ['lrclib_id' => $lrclibId],
-                [
-                    'track_name' => $lrclibSong['trackName'],
-                    'artist_name' => $lrclibSong['artistName'],
-                    'album_name' => $this->optionalString($lrclibSong['albumName'] ?? null),
-                    'duration' => isset($lrclibSong['duration'])
-                        ? (int) round((float) $lrclibSong['duration'])
-                        : null,
-                    'instrumental' => (bool) ($lrclibSong['instrumental'] ?? false),
-                    'plain_lyrics' => $this->optionalString($lrclibSong['plainLyrics'] ?? null),
-                    'synced_lyrics' => $this->optionalString($lrclibSong['syncedLyrics'] ?? null),
-                ]
-            );
+            return response()->json([
+                'message' => 'Lyrics are temporarily unavailable. Please try again later.',
+                'data' => null,
+            ], 502);
         }
 
         $data = SongResource::make($song)->resolve($request);
         $data['plain_lyrics'] = $song->plain_lyrics;
         $syncedLines = $this->lrcParser->parse($song->synced_lyrics);
         $data['synced_lines'] = $syncedLines === [] ? null : $syncedLines;
+        $data['is_favorite'] = $request->user()
+            ->favorites()
+            ->where('song_id', $song->id)
+            ->exists();
 
         return response()->json([
             'message' => 'Song lyrics loaded successfully.',

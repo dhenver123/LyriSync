@@ -94,7 +94,8 @@ class SongApiTest extends TestCase
             ->assertJsonPath('data.plain_lyrics', 'First line')
             ->assertJsonPath('data.synced_lines.0.time', 1.25)
             ->assertJsonPath('data.synced_lines.0.text', 'First line')
-            ->assertJsonPath('data.synced_lines.1.time', 2.5);
+            ->assertJsonPath('data.synced_lines.1.time', 2.5)
+            ->assertJsonPath('data.is_favorite', false);
 
         $this->assertSame('Perfect', $song->track_name);
     }
