@@ -28,14 +28,20 @@ class ExampleTest extends TestCase
     {
         $this->call('GET', '/api/user', [], [], [], ['HTTP_ACCEPT' => ''])
             ->assertUnauthorized()
-            ->assertJsonStructure(['message']);
+            ->assertExactJson([
+                'message' => 'Unauthenticated.',
+                'data' => null,
+            ]);
     }
 
     public function test_api_not_found_errors_are_json_without_an_accept_header(): void
     {
         $this->call('GET', '/api/does-not-exist', [], [], [], ['HTTP_ACCEPT' => ''])
             ->assertNotFound()
-            ->assertJsonStructure(['message']);
+            ->assertExactJson([
+                'message' => 'Not found.',
+                'data' => null,
+            ]);
     }
 
     public function test_api_cors_allows_expo_development_origins(): void

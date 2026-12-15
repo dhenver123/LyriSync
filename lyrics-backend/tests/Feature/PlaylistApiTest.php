@@ -45,6 +45,11 @@ class PlaylistApiTest extends TestCase
             ->assertJsonPath('data.description', 'Updated description.');
 
         $this->withToken($token)
+            ->patchJson('/api/playlists/'.$playlistId, [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('playlist');
+
+        $this->withToken($token)
             ->deleteJson('/api/playlists/'.$playlistId)
             ->assertOk();
 
@@ -162,7 +167,8 @@ class PlaylistApiTest extends TestCase
 
         $this->withToken($token)
             ->getJson($playlistUrl)
-            ->assertForbidden();
+            ->assertForbidden()
+            ->assertJsonPath('data', null);
 
         $this->withToken($token)
             ->putJson($playlistUrl, ['name' => 'Not allowed'])

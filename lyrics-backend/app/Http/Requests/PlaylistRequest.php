@@ -35,7 +35,7 @@ class PlaylistRequest extends FormRequest
     {
         $validator->after(function (Validator $validator): void {
             if (
-                $this->isMethod('PUT')
+                in_array($this->method(), ['PUT', 'PATCH'], true)
                 && ! array_key_exists('name', $this->all())
                 && ! array_key_exists('description', $this->all())
             ) {
