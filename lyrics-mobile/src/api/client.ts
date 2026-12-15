@@ -10,8 +10,12 @@ type ApiRequestOptions = Omit<RequestInit, 'body'> & {
 
 interface ErrorPayload {
   message?: string;
-  errors?: Record<string, string[]>;
+  errors?: ValidationErrors;
 }
+
+type UnauthorizedListener = () => void;
+
+const unauthorizedListeners = new Set<UnauthorizedListener>();
 
 export class ApiError extends Error {
   constructor(
@@ -24,6 +28,13 @@ export class ApiError extends Error {
   }
 }
 
+export function subscribeToUnauthorized(listener: UnauthorizedListener) {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -33,7 +44,7 @@ function readErrorPayload(value: unknown): ErrorPayload {
     return {};
   }
 
-  const errors: Record<string, string[]> = {};
+  const errors: ValidationErrors = {};
   if (isRecord(value.errors)) {
     for (const [field, messages] of Object.entries(value.errors)) {
       if (Array.isArray(messages) && messages.every((message) => typeof message === 'string')) {
@@ -48,6 +59,18 @@ function readErrorPayload(value: unknown): ErrorPayload {
   };
 }
 
+async function clearUnauthorizedSession() {
+  try {
+    await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+  } catch (error) {
+    console.error('Unable to remove the expired LyriSync token from secure storage.', error);
+  }
+
+  for (const listener of unauthorizedListeners) {
+    listener();
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
@@ -55,10 +78,7 @@ export async function apiRequest<T>(
   const { authenticated = true, body, headers: requestHeaders, ...requestOptions } = options;
   const headers = new Headers(requestHeaders);
   headers.set('Accept', 'application/json');
-
-  if (body !== undefined) {
-    headers.set('Content-Type', 'application/json');
-  }
+  headers.set('Content-Type', 'application/json');
 
   if (authenticated) {
     const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
@@ -67,24 +87,49 @@ export async function apiRequest<T>(
     }
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...requestOptions,
-    headers,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const payload: unknown = await response.json();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...requestOptions,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        'Unable to connect to LyriSync. Check your network and the API address in src/constants/config.ts.',
+        0,
+      );
+    }
+    throw error;
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    if (response.ok) {
+      throw new ApiError('The LyriSync API returned an invalid JSON response.', response.status);
+    }
+  }
 
   if (!response.ok) {
     const errorPayload = readErrorPayload(payload);
-    throw new ApiError(
+    const apiError = new ApiError(
       errorPayload.message ?? `The request failed with status ${response.status}.`,
       response.status,
       errorPayload.errors,
     );
+
+    if (response.status === 401) {
+      await clearUnauthorizedSession();
+    }
+
+    throw apiError;
   }
 
   if (!isRecord(payload) || typeof payload.message !== 'string' || !('data' in payload)) {
-    throw new Error('The API returned an unexpected response format.');
+    throw new ApiError('The LyriSync API returned an unexpected response format.', response.status);
   }
 
   return {

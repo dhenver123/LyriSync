@@ -1,9 +1,9 @@
-import type { SyncedLyricLine } from '@/types';
+import type { LyricLine } from '@/types';
 
 const metadataPattern = /\[(?:ar|ti|al|by|re|ve|length|offset):[^\]]*\]/gi;
 
-export function parseLrc(lrcText: string): SyncedLyricLine[] {
-  const parsed: Array<SyncedLyricLine & { order: number }> = [];
+export function parseLrc(lrcText: string): LyricLine[] {
+  const parsed: Array<LyricLine & { order: number }> = [];
   let order = 0;
 
   for (const line of lrcText.split(/\r?\n/)) {
