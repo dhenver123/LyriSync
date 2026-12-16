@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge } from '@/components/Badge';
 import { colors, fontSizes, spacing } from '@/constants/theme';
@@ -8,6 +8,10 @@ import type { SearchResult } from '@/types';
 
 interface SongCardProps {
   song: SearchResult;
+  onRemove?: () => void;
+  removeLabel?: string;
+  isRemoving?: boolean;
+  actionDisabled?: boolean;
 }
 
 function formatDuration(duration: number | null) {
@@ -19,48 +23,71 @@ function formatDuration(duration: number | null) {
   return `${minutes}:${seconds}`;
 }
 
-export function SongCard({ song }: SongCardProps) {
+export function SongCard({
+  song,
+  onRemove,
+  removeLabel = 'Remove song',
+  isRemoving = false,
+  actionDisabled = false,
+}: SongCardProps) {
   const router = useRouter();
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() =>
-        router.push({
-          pathname: '/song/[id]',
-          params: { id: String(song.lrclib_id) },
-        })
-      }
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-    >
-      <View style={styles.artwork}>
-        <Ionicons name="musical-note" size={24} color={colors.primaryBright} />
-      </View>
-      <View style={styles.details}>
-        <View style={styles.titleRow}>
-          <Text numberOfLines={1} style={styles.title}>
-            {song.track_name}
+    <View style={styles.card}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          router.push({
+            pathname: '/song/[id]',
+            params: { id: String(song.lrclib_id) },
+          })
+        }
+        style={({ pressed }) => [styles.songButton, pressed && styles.pressed]}
+      >
+        <View style={styles.artwork}>
+          <Ionicons name="musical-note" size={24} color={colors.primaryBright} />
+        </View>
+        <View style={styles.details}>
+          <View style={styles.titleRow}>
+            <Text numberOfLines={1} style={styles.title}>
+              {song.track_name}
+            </Text>
+            {formatDuration(song.duration) ? (
+              <Text style={styles.duration}>{formatDuration(song.duration)}</Text>
+            ) : null}
+          </View>
+          <Text numberOfLines={1} style={styles.artist}>
+            {song.artist_name}
           </Text>
-          {formatDuration(song.duration) ? (
-            <Text style={styles.duration}>{formatDuration(song.duration)}</Text>
+          {song.album_name ? (
+            <Text numberOfLines={1} style={styles.album}>
+              {song.album_name}
+            </Text>
           ) : null}
+          <View style={styles.badges}>
+            {song.has_synced ? <Badge label="Synced" tone="primary" /> : null}
+            {song.has_plain ? <Badge label="Plain" tone="neutral" /> : null}
+            {song.instrumental ? <Badge label="Instrumental" tone="accent" /> : null}
+          </View>
         </View>
-        <Text numberOfLines={1} style={styles.artist}>
-          {song.artist_name}
-        </Text>
-        {song.album_name ? (
-          <Text numberOfLines={1} style={styles.album}>
-            {song.album_name}
-          </Text>
-        ) : null}
-        <View style={styles.badges}>
-          {song.has_synced ? <Badge label="Synced" tone="primary" /> : null}
-          {song.has_plain ? <Badge label="Plain" tone="neutral" /> : null}
-          {song.instrumental ? <Badge label="Instrumental" tone="accent" /> : null}
-        </View>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-    </Pressable>
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Pressable>
+      {onRemove ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={removeLabel}
+          disabled={actionDisabled || isRemoving}
+          onPress={onRemove}
+          style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
+        >
+          {isRemoving ? (
+            <ActivityIndicator size="small" color={colors.danger} />
+          ) : (
+            <Ionicons name="trash-outline" size={19} color={colors.danger} />
+          )}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -69,11 +96,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: spacing.sm,
-    padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 16,
     backgroundColor: colors.surface,
+  },
+  songButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.md,
   },
   pressed: {
     opacity: 0.75,
@@ -120,5 +152,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     marginTop: spacing.xs,
+  },
+  removeButton: {
+    width: 48,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: colors.border,
   },
 });

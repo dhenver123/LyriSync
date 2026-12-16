@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -47,6 +48,7 @@ export default function SongScreen() {
   const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(false);
   const [activePlaylistId, setActivePlaylistId] = useState<number | null>(null);
   const [playlistError, setPlaylistError] = useState<string | null>(null);
+  const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
@@ -126,11 +128,13 @@ export default function SongScreen() {
     setShowPlaylistModal(true);
     setIsLoadingPlaylists(true);
     setPlaylistError(null);
+    setPlaylistLoadFailed(false);
     try {
       const response = await apiRequest<Playlist[]>(API_ENDPOINTS.playlists);
       setPlaylists(response.data);
     } catch (error) {
       setPlaylistError(error instanceof ApiError ? error.message : 'Unable to load your playlists.');
+      setPlaylistLoadFailed(true);
     } finally {
       setIsLoadingPlaylists(false);
     }
@@ -143,14 +147,20 @@ export default function SongScreen() {
 
     setActivePlaylistId(playlist.id);
     setPlaylistError(null);
+    setPlaylistLoadFailed(false);
     try {
-      await apiRequest<Playlist>(API_ENDPOINTS.playlistSongs(playlist.id), {
+      const response = await apiRequest<Playlist>(API_ENDPOINTS.playlistSongs(playlist.id), {
         method: 'POST',
         body: { lrclib_id: song.lrclib_id },
       });
       setShowPlaylistModal(false);
+      Alert.alert('Added to playlist', response.message);
     } catch (error) {
-      setPlaylistError(error instanceof ApiError ? error.message : 'Unable to add this song to the playlist.');
+      const message = error instanceof ApiError ? error.message : 'Unable to add this song to the playlist.';
+      setPlaylistError(message);
+      if (error instanceof ApiError && error.status === 422) {
+        Alert.alert('Already in playlist', message);
+      }
     } finally {
       setActivePlaylistId(null);
     }
@@ -308,7 +318,7 @@ export default function SongScreen() {
               <ErrorView
                 compact
                 message={playlistError}
-                onRetry={openPlaylistPicker}
+                onRetry={playlistLoadFailed ? openPlaylistPicker : undefined}
               />
             ) : playlists.length === 0 ? (
               <EmptyState title="No playlists yet" description="Create a playlist in your library first." />
