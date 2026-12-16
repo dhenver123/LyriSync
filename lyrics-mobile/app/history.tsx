@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -136,10 +137,16 @@ export default function HistoryScreen() {
             pressed && history.length > 0 && !isClearing && styles.pressed,
           ]}
         >
-          <Ionicons name="trash-outline" size={17} color={history.length ? colors.danger : colors.muted} />
-          <Text style={[styles.clearText, history.length === 0 && styles.clearTextDisabled]}>
-            {isClearing ? 'Clearing…' : 'Clear'}
-          </Text>
+          {isClearing ? (
+            <ActivityIndicator size="small" color={colors.danger} />
+          ) : (
+            <>
+              <Ionicons name="trash-outline" size={17} color={history.length ? colors.danger : colors.muted} />
+              <Text style={[styles.clearText, history.length === 0 && styles.clearTextDisabled]}>
+                Clear
+              </Text>
+            </>
+          )}
         </Pressable>
       </View>
 

@@ -2,8 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,7 +33,6 @@ export default function ProfileScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(user?.name ?? '');
@@ -113,12 +115,14 @@ export default function ProfileScreen() {
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
-    setLogoutError(null);
     try {
       await logout();
     } catch (error) {
-      setLogoutError(
-        error instanceof Error ? error.message : 'Unable to contact the server while logging out.',
+      Alert.alert(
+        'Logged out on this device',
+        `The server logout could not be confirmed: ${
+          error instanceof Error ? error.message : 'Unable to contact the server.'
+        }`,
       );
     } finally {
       setIsLoggingOut(false);
@@ -127,6 +131,10 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoiding}
+      >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.eyebrow}>ACCOUNT</Text>
         <Text style={styles.title}>Profile</Text>
@@ -260,12 +268,6 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        {logoutError ? (
-          <View accessibilityRole="alert" style={styles.errorBanner}>
-            <Text style={styles.errorText}>{logoutError}</Text>
-          </View>
-        ) : null}
-
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/history')}
@@ -298,6 +300,7 @@ export default function ProfileScreen() {
           )}
         </Pressable>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -306,6 +309,9 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  keyboardAvoiding: {
+    flex: 1,
   },
   content: {
     flexGrow: 1,

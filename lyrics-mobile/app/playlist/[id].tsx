@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -209,7 +210,11 @@ export default function PlaylistScreen() {
             onPress={confirmDeletePlaylist}
             style={styles.headerButton}
           >
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            {isDeleting ? (
+              <ActivityIndicator size="small" color={colors.danger} />
+            ) : (
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            )}
           </Pressable>
         </View>
       </View>

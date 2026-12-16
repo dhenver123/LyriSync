@@ -1,6 +1,8 @@
 import { ScrollViewStyleReset } from 'expo-router/html';
 import type { ReactNode } from 'react';
 
+import { colors } from '@/constants/theme';
+
 // This file is web-only and used to configure the root HTML for every
 // web page during static rendering.
 // The contents of this function only run in Node.js environments and
@@ -21,7 +23,7 @@ export default function Root({ children }: { children: ReactNode }) {
 
         {/* Using raw CSS styles as an escape-hatch to ensure the background color never flickers in dark-mode. */}
         <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
-        {/* Add any additional <head> elements that you want globally available on web... */}
+        {/* Add extra head elements here when the app needs them. */}
       </head>
       <body>{children}</body>
     </html>
@@ -30,10 +32,10 @@ export default function Root({ children }: { children: ReactNode }) {
 
 const responsiveBackground = `
 body {
-  background-color: #0E0A14;
+  background-color: ${colors.background};
 }
 @media (prefers-color-scheme: dark) {
   body {
-    background-color: #0E0A14;
+    background-color: ${colors.background};
   }
 }`;

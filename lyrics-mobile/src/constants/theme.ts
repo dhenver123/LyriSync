@@ -10,6 +10,8 @@ export const colors = {
   muted: '#A79CB4',
   border: '#382D45',
   danger: '#FF7A86',
+  overlay: 'rgba(0, 0, 0, 0.72)',
+  lyricDim: '#756A82',
 } as const;
 
 export const spacing = {

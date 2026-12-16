@@ -63,6 +63,7 @@ export default function KaraokeScreen() {
   const [textSize, setTextSize] = useState(42);
   const [progressWidth, setProgressWidth] = useState(0);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [isRecordingPractice, setIsRecordingPractice] = useState(false);
   const practiceRecorded = useRef(false);
 
   const duration = getTimerDuration(song);
@@ -109,6 +110,7 @@ export default function KaraokeScreen() {
 
     practiceRecorded.current = true;
     setHistoryError(null);
+    setIsRecordingPractice(true);
     apiRequest(API_ENDPOINTS.history, {
       method: 'POST',
       body: { lrclib_id: song.lrclib_id, action: 'practiced' },
@@ -116,6 +118,8 @@ export default function KaraokeScreen() {
       setHistoryError(
         error instanceof ApiError ? error.message : 'Could not record this practice session in your history.',
       );
+    }).finally(() => {
+      setIsRecordingPractice(false);
     });
   };
 
@@ -257,6 +261,12 @@ export default function KaraokeScreen() {
           </Text>
         </View>
 
+        {isRecordingPractice ? (
+          <View style={styles.practiceStatus}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.historyError}>Recording practice…</Text>
+          </View>
+        ) : null}
         {historyError ? <Text style={styles.historyError}>{historyError}</Text> : null}
 
         <View style={styles.playerControls}>
@@ -444,7 +454,7 @@ const styles = StyleSheet.create({
   },
   neighborLine: {
     minHeight: 54,
-    color: '#756A82',
+    color: colors.lyricDim,
     lineHeight: 36,
     textAlign: 'center',
     textAlignVertical: 'center',
@@ -465,6 +475,12 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: fontSizes.xs,
     textAlign: 'center',
+  },
+  practiceStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
   },
   playerControls: {
     paddingBottom: spacing.xs,

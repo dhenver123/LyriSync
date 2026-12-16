@@ -7,6 +7,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -46,11 +47,13 @@ export default function SongScreen() {
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(false);
+  const [isRefreshingPlaylists, setIsRefreshingPlaylists] = useState(false);
   const [activePlaylistId, setActivePlaylistId] = useState<number | null>(null);
   const [playlistError, setPlaylistError] = useState<string | null>(null);
   const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [isRecordingHistory, setIsRecordingHistory] = useState(false);
 
   const loadSong = useCallback(async () => {
     if (!validId || !lrclibId) {
@@ -84,6 +87,7 @@ export default function SongScreen() {
 
     let active = true;
     setHistoryError(null);
+    setIsRecordingHistory(true);
 
     apiRequest(API_ENDPOINTS.history, {
       method: 'POST',
@@ -91,6 +95,10 @@ export default function SongScreen() {
     }).catch((error: unknown) => {
       if (active) {
         setHistoryError(error instanceof ApiError ? error.message : 'Could not record this view in your history.');
+      }
+    }).finally(() => {
+      if (active) {
+        setIsRecordingHistory(false);
       }
     });
 
@@ -137,6 +145,21 @@ export default function SongScreen() {
       setPlaylistLoadFailed(true);
     } finally {
       setIsLoadingPlaylists(false);
+    }
+  };
+
+  const refreshPlaylists = async () => {
+    setIsRefreshingPlaylists(true);
+    setPlaylistError(null);
+    setPlaylistLoadFailed(false);
+    try {
+      const response = await apiRequest<Playlist[]>(API_ENDPOINTS.playlists);
+      setPlaylists(response.data);
+    } catch (error) {
+      setPlaylistError(error instanceof ApiError ? error.message : 'Unable to load your playlists.');
+      setPlaylistLoadFailed(true);
+    } finally {
+      setIsRefreshingPlaylists(false);
     }
   };
 
@@ -237,6 +260,12 @@ export default function SongScreen() {
         </View>
 
         {actionError ? <ErrorView compact message={actionError} /> : null}
+        {isRecordingHistory ? (
+          <View style={styles.historyStatus}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.notice}>Recording this view…</Text>
+          </View>
+        ) : null}
         {historyError ? <Text style={styles.notice}>{historyError}</Text> : null}
 
         <View style={styles.actions}>
@@ -326,6 +355,14 @@ export default function SongScreen() {
               <FlatList
                 data={playlists}
                 keyExtractor={(playlist) => String(playlist.id)}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isRefreshingPlaylists}
+                    onRefresh={() => void refreshPlaylists()}
+                    tintColor={colors.primary}
+                    colors={[colors.primary]}
+                  />
+                }
                 renderItem={({ item }) => (
                   <Pressable
                     accessibilityRole="button"
@@ -452,6 +489,13 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     textAlign: 'center',
   },
+  historyStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
   actions: {
     gap: spacing.sm,
     marginTop: spacing.md,
@@ -513,7 +557,7 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: colors.overlay,
   },
   modalCard: {
     maxHeight: '78%',

@@ -27,10 +27,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(
     () =>
-      subscribeToUnauthorized(() => {
+      subscribeToUnauthorized((storageError) => {
         setToken(null);
         setUser(null);
-        setSessionError(null);
+        setSessionError(storageError ?? null);
       }),
     [],
   );
@@ -59,7 +59,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        console.error('Unable to verify the saved LyriSync session.', error);
         if (active) {
           setSessionError(
             error instanceof ApiError

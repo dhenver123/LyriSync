@@ -13,7 +13,7 @@ interface ErrorPayload {
   errors?: ValidationErrors;
 }
 
-type UnauthorizedListener = () => void;
+type UnauthorizedListener = (sessionError?: string) => void;
 
 const unauthorizedListeners = new Set<UnauthorizedListener>();
 
@@ -60,10 +60,20 @@ function readErrorPayload(value: unknown): ErrorPayload {
 }
 
 async function clearUnauthorizedSession() {
+  let clearFailed = false;
   try {
     await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
-  } catch (error) {
-    console.error('Unable to remove the expired LyriSync token from secure storage.', error);
+  } catch {
+    clearFailed = true;
+  }
+
+  if (clearFailed) {
+    const message =
+      'Your session expired, but LyriSync could not clear the saved token. Please sign in again after restarting the app.';
+    for (const listener of unauthorizedListeners) {
+      listener(message);
+    }
+    throw new ApiError(message, 401);
   }
 
   for (const listener of unauthorizedListeners) {

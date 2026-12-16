@@ -2,7 +2,9 @@ import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,7 +20,7 @@ import type { ValidationErrors } from '@/types';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, sessionError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<ValidationErrors>({});
@@ -58,15 +60,19 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoiding}
+      >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.eyebrow}>LYRISYNC</Text>
         <Text style={styles.title}>Welcome back</Text>
         <Text style={styles.subtitle}>Log in to your account to continue.</Text>
 
         <View style={styles.form}>
-          {formError ? (
+          {formError || sessionError ? (
             <View accessibilityRole="alert" style={styles.errorBanner}>
-              <Text style={styles.errorBannerText}>{formError}</Text>
+              <Text style={styles.errorBannerText}>{formError ?? sessionError}</Text>
             </View>
           ) : null}
 
@@ -126,6 +132,7 @@ export default function LoginScreen() {
           </View>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -134,6 +141,9 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  keyboardAvoiding: {
+    flex: 1,
   },
   content: {
     flexGrow: 1,

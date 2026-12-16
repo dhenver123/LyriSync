@@ -39,6 +39,7 @@ export default function LibraryScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removingSongId, setRemovingSongId] = useState<number | null>(null);
+  const [deletingPlaylistId, setDeletingPlaylistId] = useState<number | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingPlaylist, setEditingPlaylist] = useState<Playlist | null>(null);
   const requestSequence = useRef(0);
@@ -141,13 +142,18 @@ export default function LibraryScreen() {
   };
 
   const deletePlaylist = async (playlist: Playlist) => {
-    const previousPlaylists = playlists;
-    setPlaylists((current) => current.filter((item) => item.id !== playlist.id));
+    if (deletingPlaylistId !== null) {
+      return;
+    }
+
+    setDeletingPlaylistId(playlist.id);
     try {
       await apiRequest<null>(API_ENDPOINTS.playlist(playlist.id), { method: 'DELETE' });
+      setPlaylists((current) => current.filter((item) => item.id !== playlist.id));
     } catch (requestError) {
-      setPlaylists(previousPlaylists);
       Alert.alert('Could not delete playlist', getErrorMessage(requestError, 'Please try again.'));
+    } finally {
+      setDeletingPlaylistId(null);
     }
   };
 
@@ -258,6 +264,8 @@ export default function LibraryScreen() {
                 })
               }
               onMenu={() => showPlaylistMenu(item)}
+              isDeleting={deletingPlaylistId === item.id}
+              actionDisabled={deletingPlaylistId !== null}
             />
           )}
           refreshControl={
@@ -366,15 +374,20 @@ function PlaylistRow({
   playlist,
   onOpen,
   onMenu,
+  isDeleting,
+  actionDisabled,
 }: {
   playlist: Playlist;
   onOpen: () => void;
   onMenu: () => void;
+  isDeleting: boolean;
+  actionDisabled: boolean;
 }) {
   return (
     <View style={styles.playlistRow}>
       <Pressable
         accessibilityRole="button"
+        disabled={actionDisabled}
         onPress={onOpen}
         onLongPress={onMenu}
         style={({ pressed }) => [styles.playlistMain, pressed && styles.pressed]}
@@ -396,10 +409,15 @@ function PlaylistRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Actions for ${playlist.name}`}
+        disabled={actionDisabled}
         onPress={onMenu}
         style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
       >
-        <Ionicons name="ellipsis-vertical" size={19} color={colors.muted} />
+        {isDeleting ? (
+          <ActivityIndicator size="small" color={colors.danger} />
+        ) : (
+          <Ionicons name="ellipsis-vertical" size={19} color={colors.muted} />
+        )}
       </Pressable>
     </View>
   );

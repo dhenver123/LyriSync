@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -22,8 +25,10 @@ export default function SearchScreen() {
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
+  const preserveResultsForRefresh = useRef(false);
   const normalizedQuery = query.trim();
 
   useEffect(() => {
@@ -31,13 +36,18 @@ export default function SearchScreen() {
       setSongs([]);
       setError(null);
       setIsLoading(false);
+      setIsRefreshing(false);
       return;
     }
 
     let active = true;
-    setSongs([]);
+    const preserveResults = preserveResultsForRefresh.current;
+    preserveResultsForRefresh.current = false;
+    if (!preserveResults) {
+      setSongs([]);
+      setIsLoading(true);
+    }
     setError(null);
-    setIsLoading(true);
     const timer = setTimeout(async () => {
       try {
         const response = await apiRequest<SearchResult[]>(API_ENDPOINTS.songsSearch(normalizedQuery));
@@ -56,6 +66,7 @@ export default function SearchScreen() {
       } finally {
         if (active) {
           setIsLoading(false);
+          setIsRefreshing(false);
         }
       }
     }, 500);
@@ -66,8 +77,27 @@ export default function SearchScreen() {
     };
   }, [normalizedQuery, retryVersion]);
 
+  const refreshSearch = () => {
+    if (normalizedQuery.length < 2) {
+      return;
+    }
+    preserveResultsForRefresh.current = true;
+    setIsRefreshing(true);
+    setRetryVersion((version) => version + 1);
+  };
+
+  const updateQuery = (value: string) => {
+    preserveResultsForRefresh.current = false;
+    setIsRefreshing(false);
+    setQuery(value);
+  };
+
   return (
     <ScreenContainer>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardAvoiding}
+      >
       <Text style={styles.eyebrow}>DISCOVER</Text>
       <Text style={styles.title}>Find a song</Text>
       <Text style={styles.subtitle}>Search lyrics by song title or artist.</Text>
@@ -77,7 +107,7 @@ export default function SearchScreen() {
         <TextInput
           accessibilityLabel="Search songs"
           value={query}
-          onChangeText={setQuery}
+          onChangeText={updateQuery}
           placeholder="Try “Perfect Ed Sheeran”"
           placeholderTextColor={colors.muted}
           autoCapitalize="none"
@@ -86,14 +116,14 @@ export default function SearchScreen() {
           style={styles.input}
         />
         {query.length > 0 ? (
-          <Text onPress={() => setQuery('')} style={styles.clearButton}>
+          <Text onPress={() => updateQuery('')} style={styles.clearButton}>
             Clear
           </Text>
         ) : null}
       </View>
 
       <View style={styles.results}>
-        {isLoading ? (
+        {isLoading && !isRefreshing ? (
           <LoadingView message="Searching songs…" />
         ) : error ? (
           <ErrorView message={error} onRetry={() => setRetryVersion((version) => version + 1)} />
@@ -114,14 +144,26 @@ export default function SearchScreen() {
             renderItem={({ item }) => <SongCard song={item} />}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.list}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={refreshSearch}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
           />
         )}
       </View>
+      </KeyboardAvoidingView>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
+  keyboardAvoiding: {
+    flex: 1,
+  },
   eyebrow: {
     marginTop: spacing.sm,
     color: colors.primary,
