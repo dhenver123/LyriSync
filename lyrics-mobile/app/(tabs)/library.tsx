@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,6 +31,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 export default function LibraryScreen() {
   const router = useRouter();
+  const { section: requestedSection } = useLocalSearchParams<{ section?: string }>();
   const [section, setSection] = useState<LibrarySection>('favorites');
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -41,6 +42,13 @@ export default function LibraryScreen() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingPlaylist, setEditingPlaylist] = useState<Playlist | null>(null);
   const requestSequence = useRef(0);
+
+  useEffect(() => {
+    const sectionParam = Array.isArray(requestedSection) ? requestedSection[0] : requestedSection;
+    if (sectionParam === 'favorites' || sectionParam === 'playlists') {
+      setSection(sectionParam);
+    }
+  }, [requestedSection]);
 
   const loadLibrary = useCallback(async (refresh = false) => {
     const requestId = ++requestSequence.current;
