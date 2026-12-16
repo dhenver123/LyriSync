@@ -3,9 +3,13 @@ import 'react-native-reanimated';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Redirect, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
+import { testApiConnection } from '@/api/client';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { colors, fontSizes, spacing } from '@/constants/theme';
+
+let didRunApiConnectionTest = false;
 
 function RootNavigator() {
   const { token, isLoading } = useAuth();
@@ -47,6 +51,22 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (!__DEV__ || didRunApiConnectionTest) {
+      return;
+    }
+
+    didRunApiConnectionTest = true;
+    void testApiConnection()
+      .then((message) => console.log('[LyriSync] API connection test succeeded:', message))
+      .catch((error: unknown) => {
+        console.warn(
+          '[LyriSync] API connection test failed:',
+          error instanceof Error ? error.message : 'Unknown connection error.',
+        );
+      });
+  }, []);
+
   return (
     <AuthProvider>
       <StatusBar style="light" />

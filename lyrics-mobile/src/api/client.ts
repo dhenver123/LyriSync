@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL, AUTH_TOKEN_KEY } from '@/constants/config';
 import type { ApiEnvelope, ValidationErrors } from '@/types';
 
-type ApiRequestOptions = Omit<RequestInit, 'body'> & {
+type ApiRequestOptions = Omit<RequestInit, 'body' | 'signal'> & {
   authenticated?: boolean;
   body?: unknown;
 };
@@ -16,6 +16,9 @@ interface ErrorPayload {
 type UnauthorizedListener = (sessionError?: string) => void;
 
 const unauthorizedListeners = new Set<UnauthorizedListener>();
+const REQUEST_TIMEOUT_MS = 15_000;
+const NETWORK_ERROR_MESSAGE =
+  'Cannot reach the server. Check that your phone and PC are on the same Wi-Fi and the API URL is correct.';
 
 export class ApiError extends Error {
   constructor(
@@ -81,6 +84,50 @@ async function clearUnauthorizedSession() {
   }
 }
 
+async function fetchJson(url: string, options: RequestInit) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response: Response;
+
+  if (__DEV__) {
+    console.log(`[LyriSync API] ${options.method ?? 'GET'} ${url}`);
+  }
+
+  try {
+    response = await fetch(url, { ...options, signal: controller.signal });
+
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw error;
+      }
+
+      if (response.ok) {
+        throw new ApiError('The LyriSync API returned an invalid JSON response.', response.status);
+      }
+    }
+
+    return { response, payload };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
+    if (controller.signal.aborted) {
+      throw new ApiError(
+        `The server did not respond within 15 seconds. ${NETWORK_ERROR_MESSAGE}`,
+        0,
+      );
+    }
+
+    throw new ApiError(NETWORK_ERROR_MESSAGE, 0);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
@@ -97,31 +144,11 @@ export async function apiRequest<T>(
     }
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...requestOptions,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-  } catch (error) {
-    if (error instanceof TypeError) {
-      throw new ApiError(
-        'Unable to connect to LyriSync. Check your network and the API address in src/constants/config.ts.',
-        0,
-      );
-    }
-    throw error;
-  }
-
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    if (response.ok) {
-      throw new ApiError('The LyriSync API returned an invalid JSON response.', response.status);
-    }
-  }
+  const { response, payload } = await fetchJson(`${API_BASE_URL}${path}`, {
+    ...requestOptions,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
 
   if (!response.ok) {
     const errorPayload = readErrorPayload(payload);
@@ -146,4 +173,26 @@ export async function apiRequest<T>(
     message: payload.message,
     data: payload.data as T,
   };
+}
+
+export async function testApiConnection(): Promise<string> {
+  const { response, payload } = await fetchJson(`${API_BASE_URL}/ping`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    const errorPayload = readErrorPayload(payload);
+    throw new ApiError(
+      errorPayload.message ?? `The request failed with status ${response.status}.`,
+      response.status,
+      errorPayload.errors,
+    );
+  }
+
+  if (!isRecord(payload) || typeof payload.message !== 'string') {
+    throw new ApiError('The LyriSync ping endpoint returned an unexpected response.', response.status);
+  }
+
+  return payload.message;
 }
