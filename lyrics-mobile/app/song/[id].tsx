@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -19,6 +19,7 @@ import { Badge } from '@/components/Badge';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorView } from '@/components/ErrorView';
 import { LoadingView } from '@/components/LoadingView';
+import { LyricsViewer } from '@/components/LyricsViewer';
 import { colors, fontSizes, spacing } from '@/constants/theme';
 import type { Playlist, Song } from '@/types';
 
@@ -155,20 +156,6 @@ export default function SongScreen() {
     }
   };
 
-  const lyrics = useMemo(() => {
-    if (!song) {
-      return [];
-    }
-    if (song.synced_lines?.length) {
-      return song.synced_lines.slice(0, 8).map((line) => line.text);
-    }
-    return (song.plain_lyrics ?? '')
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, 8);
-  }, [song]);
-
   if (isLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -284,19 +271,12 @@ export default function SongScreen() {
 
         <View style={styles.lyricsHeader}>
           <Text style={styles.sectionTitle}>Lyrics preview</Text>
-          {song.synced_lines?.length ? <Badge label="Timed lyrics" tone="primary" /> : null}
         </View>
-        <View style={styles.lyricsCard}>
-          {lyrics.length ? (
-            lyrics.map((line, index) => (
-              <Text key={`${index}-${line}`} style={styles.lyricLine}>
-                {line}
-              </Text>
-            ))
-          ) : (
-            <EmptyState title="Lyrics unavailable" description="There are no lyrics to preview for this song." />
-          )}
-        </View>
+        <LyricsViewer
+          syncedLines={song.synced_lines}
+          plainLyrics={song.plain_lyrics}
+          instrumental={song.instrumental}
+        />
       </ScrollView>
 
       <Modal
@@ -519,19 +499,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSizes.lg,
     fontWeight: '700',
-  },
-  lyricsCard: {
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-  },
-  lyricLine: {
-    marginVertical: spacing.xs,
-    color: colors.text,
-    fontSize: fontSizes.md,
-    lineHeight: 24,
   },
   modalBackdrop: {
     flex: 1,

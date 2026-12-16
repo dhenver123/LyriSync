@@ -36,3 +36,26 @@ export function parseLrc(lrcText: string): LyricLine[] {
   parsed.sort((left, right) => left.time - right.time || left.order - right.order);
   return parsed.map(({ time, text }) => ({ time, text }));
 }
+
+export function getActiveIndex(lines: readonly LyricLine[], currentSeconds: number): number {
+  if (lines.length === 0 || !Number.isFinite(currentSeconds)) {
+    return -1;
+  }
+
+  let low = 0;
+  let high = lines.length - 1;
+  let activeIndex = -1;
+
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+
+    if (lines[middle].time <= currentSeconds) {
+      activeIndex = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+
+  return activeIndex;
+}
