@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -129,14 +128,15 @@ export default function HomeScreen() {
         </View>
 
         {recentHistory.length > 0 ? (
-          <FlatList
+          <ScrollView
             horizontal
-            data={recentHistory}
-            keyExtractor={(item) => String(item.id)}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.recentList}
-            renderItem={({ item }) => <RecentSongCard item={item} />}
-          />
+          >
+            {recentHistory.map((item) => (
+              <RecentSongCard key={item.id} item={item} />
+            ))}
+          </ScrollView>
         ) : (
           <View style={styles.recentEmpty}>
             <EmptyState

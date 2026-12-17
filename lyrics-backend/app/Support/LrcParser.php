@@ -5,7 +5,7 @@ namespace App\Support;
 class LrcParser
 {
     /**
-     * @return array<int, array{time: float, text: string}>
+     * @return array<int, array{time: float, text: string}> Sorted by time in seconds.
      */
     public function parse(?string $lyrics): array
     {

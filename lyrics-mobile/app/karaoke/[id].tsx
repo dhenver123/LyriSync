@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { apiRequest, ApiError } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import { LyricsViewer } from '@/components/LyricsViewer';
 import { colors, fontSizes, spacing } from '@/constants/theme';
 import { useKaraokeTimer } from '@/hooks/useKaraokeTimer';
 import type { LyricLine, Song } from '@/types';
@@ -69,11 +70,23 @@ export default function KaraokeScreen() {
   const duration = getTimerDuration(song);
   const timer = useKaraokeTimer(duration);
   const lines: LyricLine[] = song?.synced_lines ?? [];
-  const activeIndex = getActiveIndex(lines, timer.elapsedSeconds);
-  const displayIndex = activeIndex < 0 && lines.length > 0 ? 0 : activeIndex;
-  const previousLine = displayIndex > 0 ? lines[displayIndex - 1] : null;
-  const currentLine = displayIndex >= 0 ? lines[displayIndex] : null;
-  const nextLine = displayIndex >= 0 ? lines[displayIndex + 1] : lines[0] ?? null;
+  const activeIndex = useMemo(
+    () => (timer.hasStarted ? getActiveIndex(lines, timer.elapsedSeconds) : -1),
+    [lines, timer.elapsedSeconds, timer.hasStarted],
+  );
+
+  useEffect(() => {
+    if (__DEV__) {
+      console.log(
+        `[Karaoke timer] elapsed=${timer.elapsedSeconds.toFixed(1)}s activeIndex=${activeIndex}`,
+      );
+    }
+  }, [activeIndex, timer.elapsedSeconds]);
+
+  const countdownSeconds =
+    activeIndex < 0 && lines.length > 0
+      ? Math.max(0, Math.ceil(lines[0].time - timer.elapsedSeconds))
+      : 0;
   const progress = timer.durationSeconds > 0
     ? Math.min(1, timer.elapsedSeconds / timer.durationSeconds)
     : 0;
@@ -123,20 +136,18 @@ export default function KaraokeScreen() {
     });
   };
 
-  const seekToLine = (line: LyricLine | null) => {
-    if (line) {
-      timer.seekTo(line.time);
+  const seekToPreviousLine = () => {
+    const previousLine = lines[activeIndex - 1];
+    if (previousLine) {
+      timer.seekTo(previousLine.time);
     }
   };
 
-  const seekToPreviousLine = () => {
-    const targetIndex = activeIndex <= 0 ? 0 : activeIndex - 1;
-    seekToLine(lines[targetIndex] ?? null);
-  };
-
   const seekToNextLine = () => {
-    const targetIndex = activeIndex < 0 ? 0 : Math.min(lines.length - 1, activeIndex + 1);
-    seekToLine(lines[targetIndex] ?? null);
+    const nextLine = lines[activeIndex + 1];
+    if (nextLine) {
+      timer.seekTo(nextLine.time);
+    }
   };
 
   const seekFromProgress = (event: GestureResponderEvent) => {
@@ -239,37 +250,32 @@ export default function KaraokeScreen() {
         </View>
 
         <View style={styles.lyricStage}>
-          <Text
-            numberOfLines={2}
-            style={[styles.neighborLine, { fontSize: Math.max(MIN_TEXT_SIZE - 6, textSize - 12) }]}
-          >
-            {previousLine?.text ?? ''}
-          </Text>
-          <View style={styles.currentLineContainer}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[styles.currentLine, { fontSize: textSize, lineHeight: textSize * 1.25 }]}
-            >
-              {currentLine?.text ?? 'Get ready…'}
-            </Text>
-          </View>
-          <Text
-            numberOfLines={2}
-            style={[styles.neighborLine, { fontSize: Math.max(MIN_TEXT_SIZE - 6, textSize - 12) }]}
-          >
-            {nextLine?.text ?? ''}
-          </Text>
+          {activeIndex < 0 ? (
+            <View style={styles.readyMessage}>
+              <Text style={styles.readyTitle}>Get ready…</Text>
+              <Text style={styles.readyCountdown}>
+                First line in {formatTime(countdownSeconds)}
+              </Text>
+            </View>
+          ) : null}
+          <LyricsViewer
+            syncedLines={lines}
+            activeIndex={activeIndex}
+            fontSize={textSize}
+            immersive
+            virtualized
+          />
         </View>
 
-        {isRecordingPractice ? (
-          <View style={styles.practiceStatus}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.historyError}>Recording practice…</Text>
-          </View>
-        ) : null}
-        {historyError ? <Text style={styles.historyError}>{historyError}</Text> : null}
-
         <View style={styles.playerControls}>
+          {isRecordingPractice ? (
+            <View style={styles.practiceStatus}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.historyError}>Recording practice…</Text>
+            </View>
+          ) : null}
+          {historyError ? <Text style={styles.historyError}>{historyError}</Text> : null}
+
           <View style={styles.timeRow}>
             <Text style={styles.timeText}>{formatTime(timer.elapsedSeconds)}</Text>
             <Text style={styles.timeText}>{formatTime(timer.durationSeconds)}</Text>
@@ -294,8 +300,9 @@ export default function KaraokeScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Previous lyric line"
+              disabled={activeIndex <= 0}
               onPress={seekToPreviousLine}
-              style={styles.controlButton}
+              style={[styles.controlButton, activeIndex <= 0 && styles.disabledControlButton]}
             >
               <Ionicons name="play-skip-back" size={25} color={colors.text} />
             </Pressable>
@@ -322,8 +329,12 @@ export default function KaraokeScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Next lyric line"
+              disabled={activeIndex >= lines.length - 1}
               onPress={seekToNextLine}
-              style={styles.controlButton}
+              style={[
+                styles.controlButton,
+                activeIndex >= lines.length - 1 && styles.disabledControlButton,
+              ]}
             >
               <Ionicons name="play-skip-forward" size={25} color={colors.text} />
             </Pressable>
@@ -449,25 +460,24 @@ const styles = StyleSheet.create({
   },
   lyricStage: {
     flex: 1,
+    minHeight: 0,
     justifyContent: 'center',
     paddingVertical: spacing.lg,
   },
-  neighborLine: {
-    minHeight: 54,
-    color: colors.lyricDim,
-    lineHeight: 36,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-  },
-  currentLineContainer: {
-    minHeight: 150,
+  readyMessage: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
+    marginBottom: spacing.sm,
   },
-  currentLine: {
+  readyTitle: {
     color: colors.primaryBright,
+    fontSize: fontSizes.xl,
     fontWeight: '800',
+    textAlign: 'center',
+  },
+  readyCountdown: {
+    marginTop: spacing.xs,
+    color: colors.muted,
+    fontSize: fontSizes.sm,
     textAlign: 'center',
   },
   historyError: {
@@ -525,6 +535,9 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  disabledControlButton: {
+    opacity: 0.4,
   },
   playButton: {
     width: 64,

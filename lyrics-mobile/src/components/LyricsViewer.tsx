@@ -1,13 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
-  type LayoutChangeEvent,
-  type ScrollViewInstance,
 } from 'react-native';
 
 import { colors, fontSizes, spacing } from '@/constants/theme';
@@ -21,11 +20,10 @@ interface LyricsViewerProps {
   plainLyrics?: string | null;
   instrumental?: boolean;
   currentSeconds?: number;
-}
-
-interface LineLayout {
-  y: number;
-  height: number;
+  activeIndex?: number;
+  fontSize?: number;
+  immersive?: boolean;
+  virtualized?: boolean;
 }
 
 export function LyricsViewer({
@@ -33,49 +31,69 @@ export function LyricsViewer({
   plainLyrics,
   instrumental = false,
   currentSeconds = 0,
+  activeIndex: activeIndexProp,
+  fontSize,
+  immersive = false,
+  virtualized = false,
 }: LyricsViewerProps) {
   const [mode, setMode] = useState<LyricsMode>('synced');
-  const scrollRef = useRef<ScrollViewInstance | null>(null);
-  const layouts = useRef(new Map<number, LineLayout>());
-  const viewportHeight = useRef(0);
+  const listRef = useRef<FlatList<LyricLine> | null>(null);
+  const { height: viewportHeight } = useWindowDimensions();
 
   const hasSyncedLyrics = Boolean(syncedLines?.length);
   const hasPlainLyrics = Boolean(plainLyrics?.trim());
   const activeMode: LyricsMode = mode === 'plain' && hasPlainLyrics ? 'plain' : 'synced';
   const activeIndex = useMemo(
-    () => (hasSyncedLyrics ? getActiveIndex(syncedLines ?? [], currentSeconds) : -1),
-    [currentSeconds, hasSyncedLyrics, syncedLines],
+    () => {
+      const requestedIndex =
+        activeIndexProp ?? (hasSyncedLyrics ? getActiveIndex(syncedLines ?? [], currentSeconds) : -1);
+      return requestedIndex >= 0 && requestedIndex < (syncedLines?.length ?? 0)
+        ? requestedIndex
+        : -1;
+    },
+    [activeIndexProp, currentSeconds, hasSyncedLyrics, syncedLines],
   );
 
-  const scrollToActiveLine = useCallback((index: number) => {
-    const lineLayout = layouts.current.get(index);
-    if (!lineLayout || viewportHeight.current <= 0) {
+  const scrollToLine = useCallback((index: number) => {
+    if (index < 0 || index >= (syncedLines?.length ?? 0)) {
       return;
     }
 
-    const centeredOffset = lineLayout.y - (viewportHeight.current - lineLayout.height) / 2;
-    scrollRef.current?.scrollTo({
-      y: Math.max(0, centeredOffset),
-      animated: true,
-    });
-  }, []);
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+  }, [syncedLines?.length]);
 
   useEffect(() => {
-    layouts.current.clear();
-  }, [syncedLines]);
-
-  useEffect(() => {
-    if (activeMode === 'synced') {
-      scrollToActiveLine(activeIndex);
+    if (virtualized && activeMode === 'synced') {
+      scrollToLine(activeIndex >= 0 ? activeIndex : 0);
     }
-  }, [activeIndex, activeMode, scrollToActiveLine]);
+  }, [activeIndex, activeMode, scrollToLine, syncedLines, virtualized]);
 
-  const onViewportLayout = (event: LayoutChangeEvent) => {
-    viewportHeight.current = event.nativeEvent.layout.height;
-    if (activeMode === 'synced') {
-      scrollToActiveLine(activeIndex);
-    }
-  };
+  const renderSyncedLine = useCallback(
+    ({ item, index }: { item: LyricLine; index: number }) => {
+      const isActive = index === activeIndex;
+      const dynamicSize = fontSize
+        ? {
+            fontSize: isActive ? fontSize : Math.max(14, fontSize * 0.65),
+            lineHeight: isActive ? fontSize * 1.25 : Math.max(20, fontSize * 0.85),
+          }
+        : undefined;
+
+      return (
+        <Text
+          key={`${item.time}-${index}`}
+          style={[
+            styles.syncedLine,
+            isActive ? styles.activeLine : styles.inactiveLine,
+            immersive && styles.immersiveLine,
+            dynamicSize,
+          ]}
+        >
+          {item.text}
+        </Text>
+      );
+    },
+    [activeIndex, fontSize, immersive],
+  );
 
   if (instrumental) {
     return (
@@ -96,7 +114,7 @@ export function LyricsViewer({
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, immersive && styles.immersiveContainer]}>
       {hasSyncedLyrics && hasPlainLyrics ? (
         <View accessibilityRole="tablist" style={styles.toggle}>
           <Pressable
@@ -122,43 +140,40 @@ export function LyricsViewer({
         </View>
       ) : null}
 
-      {activeMode === 'synced' && hasSyncedLyrics ? (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.scrollView}
-          contentContainerStyle={styles.syncedContent}
-          onLayout={onViewportLayout}
+      {activeMode === 'synced' && hasSyncedLyrics && virtualized ? (
+        <FlatList
+          ref={listRef}
+          data={syncedLines ?? []}
+          extraData={activeIndex}
+          keyExtractor={(line, index) => `${line.time}-${index}`}
+          renderItem={renderSyncedLine}
+          style={[styles.scrollView, immersive && styles.immersiveScrollView]}
+          contentContainerStyle={[
+            styles.syncedContent,
+            immersive && styles.immersiveContent,
+            immersive && {
+              paddingTop: viewportHeight / 2,
+              paddingBottom: viewportHeight / 2,
+            },
+          ]}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({
+              offset: averageItemLength * index,
+              animated: false,
+            });
+            requestAnimationFrame(() => scrollToLine(index));
+          }}
           nestedScrollEnabled
           showsVerticalScrollIndicator={false}
-        >
-          {syncedLines?.map((line, index) => {
-            const isActive = index === activeIndex;
-            return (
-              <Text
-                key={`${line.time}-${index}`}
-                onLayout={(event) => {
-                  const { y, height } = event.nativeEvent.layout;
-                  layouts.current.set(index, { y, height });
-                  if (isActive) {
-                    scrollToActiveLine(index);
-                  }
-                }}
-                style={[styles.syncedLine, isActive ? styles.activeLine : styles.inactiveLine]}
-              >
-                {line.text}
-              </Text>
-            );
-          })}
-        </ScrollView>
+        />
+      ) : activeMode === 'synced' && hasSyncedLyrics ? (
+        <View style={styles.syncedContent}>
+          {syncedLines?.map((item, index) => renderSyncedLine({ item, index }))}
+        </View>
       ) : (
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.plainContent}
-          nestedScrollEnabled
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={styles.plainContent}>
           <Text style={styles.plainText}>{plainLyrics}</Text>
-        </ScrollView>
+        </View>
       )}
     </View>
   );
@@ -171,6 +186,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: 16,
     backgroundColor: colors.surface,
+  },
+  immersiveContainer: {
+    flex: 1,
+    minHeight: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
   },
   toggle: {
     flexDirection: 'row',
@@ -202,15 +224,26 @@ const styles = StyleSheet.create({
     maxHeight: 420,
     minHeight: 220,
   },
+  immersiveScrollView: {
+    flex: 1,
+    maxHeight: '100%',
+    minHeight: 0,
+  },
   syncedContent: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: 150,
   },
+  immersiveContent: {
+    flexGrow: 1,
+  },
   syncedLine: {
     marginVertical: spacing.md,
     textAlign: 'center',
+  },
+  immersiveLine: {
+    marginVertical: spacing.lg,
   },
   activeLine: {
     color: colors.primaryBright,

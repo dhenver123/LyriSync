@@ -38,6 +38,7 @@ export interface SearchResult {
 }
 
 export interface LyricLine {
+  /** Timestamp in seconds from the beginning of the song. */
   time: number;
   text: string;
 }

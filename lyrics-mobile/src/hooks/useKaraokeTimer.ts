@@ -4,52 +4,113 @@ interface KaraokeTimer {
   elapsedSeconds: number;
   durationSeconds: number;
   isPlaying: boolean;
+  hasStarted: boolean;
   play: () => void;
   pause: () => void;
   reset: () => void;
   seekTo: (seconds: number) => void;
 }
 
-export function useKaraokeTimer(duration: number): KaraokeTimer {
-  const durationMs = Number.isFinite(duration) && duration > 0 ? duration * 1000 : 0;
-  const [elapsedMs, setElapsedMs] = useState(0);
+export function useKaraokeTimer(durationSec: number): KaraokeTimer {
+  const durationSeconds = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const elapsedOffsetMs = useRef(0);
-  const startedAtMs = useRef<number | null>(null);
+  const [hasStarted, setHasStarted] = useState(false);
+  const elapsedRef = useRef(0);
+  const startOffsetRef = useRef(0);
+  const startTimestampRef = useRef<number | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const getElapsedMs = useCallback(() => {
-    const runningElapsed =
-      startedAtMs.current === null ? 0 : Date.now() - startedAtMs.current;
-    return Math.min(durationMs, Math.max(0, elapsedOffsetMs.current + runningElapsed));
-  }, [durationMs]);
+  const clearTimerInterval = useCallback(() => {
+    if (intervalRef.current !== null) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  }, []);
 
-  const play = useCallback(() => {
-    if (durationMs <= 0) {
+  const clampElapsed = useCallback(
+    (seconds: number) => Math.min(durationSeconds, Math.max(0, seconds)),
+    [durationSeconds],
+  );
+
+  const updateElapsed = useCallback(
+    (seconds: number) => {
+      const clampedSeconds = clampElapsed(seconds);
+      elapsedRef.current = clampedSeconds;
+      setElapsedSeconds(clampedSeconds);
+      return clampedSeconds;
+    },
+    [clampElapsed],
+  );
+
+  const getCurrentElapsed = useCallback(() => {
+    if (startTimestampRef.current === null) {
+      return elapsedRef.current;
+    }
+
+    return clampElapsed(
+      startOffsetRef.current + (Date.now() - startTimestampRef.current) / 1000,
+    );
+  }, [clampElapsed]);
+
+  const stopAtDuration = useCallback(
+    (seconds: number) => {
+      startOffsetRef.current = seconds;
+      startTimestampRef.current = null;
+      clearTimerInterval();
+      setIsPlaying(false);
+    },
+    [clearTimerInterval],
+  );
+
+  const tick = useCallback(() => {
+    if (startTimestampRef.current === null) {
+      clearTimerInterval();
       return;
     }
 
-    const currentElapsed = getElapsedMs();
-    const startFrom = currentElapsed >= durationMs ? 0 : currentElapsed;
-    elapsedOffsetMs.current = startFrom;
-    startedAtMs.current = Date.now();
-    setElapsedMs(startFrom);
+    const currentSeconds = updateElapsed(getCurrentElapsed());
+    if (currentSeconds >= durationSeconds) {
+      stopAtDuration(currentSeconds);
+    }
+  }, [clearTimerInterval, durationSeconds, getCurrentElapsed, stopAtDuration, updateElapsed]);
+
+  const tickRef = useRef(tick);
+  tickRef.current = tick;
+
+  const play = useCallback(() => {
+    if (durationSeconds <= 0 || startTimestampRef.current !== null) {
+      return;
+    }
+
+    const currentSeconds = getCurrentElapsed();
+    const startFrom = currentSeconds >= durationSeconds ? 0 : currentSeconds;
+
+    clearTimerInterval();
+    updateElapsed(startFrom);
+    startOffsetRef.current = startFrom;
+    startTimestampRef.current = Date.now();
+    setHasStarted(true);
     setIsPlaying(true);
-  }, [durationMs, getElapsedMs]);
+    intervalRef.current = setInterval(() => tickRef.current(), 100);
+  }, [clearTimerInterval, durationSeconds, getCurrentElapsed, updateElapsed]);
 
   const pause = useCallback(() => {
-    const currentElapsed = getElapsedMs();
-    elapsedOffsetMs.current = currentElapsed;
-    startedAtMs.current = null;
-    setElapsedMs(currentElapsed);
+    const currentSeconds = updateElapsed(getCurrentElapsed());
+    clearTimerInterval();
+    startOffsetRef.current = currentSeconds;
+    startTimestampRef.current = null;
     setIsPlaying(false);
-  }, [getElapsedMs]);
+  }, [clearTimerInterval, getCurrentElapsed, updateElapsed]);
 
   const reset = useCallback(() => {
-    elapsedOffsetMs.current = 0;
-    startedAtMs.current = null;
-    setElapsedMs(0);
+    clearTimerInterval();
+    startOffsetRef.current = 0;
+    startTimestampRef.current = null;
+    updateElapsed(0);
+    setHasStarted(false);
     setIsPlaying(false);
-  }, []);
+  }, [clearTimerInterval, updateElapsed]);
 
   const seekTo = useCallback(
     (seconds: number) => {
@@ -57,50 +118,39 @@ export function useKaraokeTimer(duration: number): KaraokeTimer {
         return;
       }
 
-      const targetMs = Math.min(durationMs, Math.max(0, seconds * 1000));
-      elapsedOffsetMs.current = targetMs;
-      setElapsedMs(targetMs);
+      const targetSeconds = updateElapsed(seconds);
+      startOffsetRef.current = targetSeconds;
+      setHasStarted(true);
 
-      if (targetMs >= durationMs) {
-        startedAtMs.current = null;
-        setIsPlaying(false);
-      } else if (startedAtMs.current !== null) {
-        startedAtMs.current = Date.now();
+      if (targetSeconds >= durationSeconds) {
+        stopAtDuration(targetSeconds);
+      } else if (startTimestampRef.current !== null) {
+        startTimestampRef.current = Date.now();
       }
     },
-    [durationMs],
+    [durationSeconds, stopAtDuration, updateElapsed],
   );
 
   useEffect(() => {
-    if (!isPlaying) {
-      return;
+    const currentSeconds = updateElapsed(getCurrentElapsed());
+    if (startTimestampRef.current !== null && currentSeconds >= durationSeconds) {
+      stopAtDuration(currentSeconds);
     }
+  }, [durationSeconds, getCurrentElapsed, stopAtDuration, updateElapsed]);
 
-    const interval = setInterval(() => {
-      const currentElapsed = getElapsedMs();
-      setElapsedMs(currentElapsed);
-
-      if (currentElapsed >= durationMs) {
-        elapsedOffsetMs.current = currentElapsed;
-        startedAtMs.current = null;
-        setIsPlaying(false);
-      }
-    }, 100);
-
-    return () => clearInterval(interval);
-  }, [durationMs, getElapsedMs, isPlaying]);
-
-  useEffect(() => {
-    if (elapsedOffsetMs.current > durationMs) {
-      elapsedOffsetMs.current = durationMs;
-      setElapsedMs(durationMs);
-    }
-  }, [durationMs]);
+  useEffect(
+    () => () => {
+      clearTimerInterval();
+      startTimestampRef.current = null;
+    },
+    [clearTimerInterval],
+  );
 
   return {
-    elapsedSeconds: elapsedMs / 1000,
-    durationSeconds: durationMs / 1000,
+    elapsedSeconds,
+    durationSeconds,
     isPlaying,
+    hasStarted,
     play,
     pause,
     reset,
