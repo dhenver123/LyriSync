@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "lyrics-mobile",
-    "slug": "lyrics-mobile",
+    "name": "LyriSync",
+    "slug": "lyrisync",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.lyrisync.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0E0A14",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -34,10 +35,28 @@
           "backgroundColor": "#0E0A14"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "953ea5ff-d1d7-428c-8872-5881fec03f48"
+      }
     }
   }
 }

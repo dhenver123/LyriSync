@@ -1,6 +1,6 @@
 # LyriSync API
 
-Base URL examples use `http://127.0.0.1:8000`. For another device on the same LAN, replace `127.0.0.1` with the backend PC's IPv4 address.
+Base URL examples use `http://127.0.0.1:8000`. For a physical phone or another device on the same LAN, use `http://<PC_IP>:8000` and replace `<PC_IP>` with the backend PC's IPv4 address. Start Laravel with `php artisan serve --host=0.0.0.0 --port=8000` so it listens on the LAN interface.
 
 Protected endpoints require:
 
@@ -39,7 +39,7 @@ Successful responses use `message` and `data`. Validation responses use Laravel'
 | DELETE | `/api/history` | Yes | 200 |
 | GET | `/api/dashboard` | Yes | 200 |
 
-`apiResource` also accepts `HEAD` for GET routes. Playlist updates accept both `PUT` and `PATCH`; send at least one of `name` or `description`.
+Laravel registers `HEAD` alongside each GET endpoint; it behaves as the GET equivalent and is omitted from the endpoint table. Playlist updates accept both `PUT` and `PATCH`; send at least one of `name` or `description`.
 
 ## Common error responses
 

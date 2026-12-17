@@ -1,0 +1,39 @@
+# Secrets and machine-specific environment
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies
+**/vendor/
+**/node_modules/
+
+# Laravel / PHP generated files
+**/public/build/
+**/public/hot
+**/storage/*.key
+**/bootstrap/cache/*.php
+**/.phpunit.cache/
+**/.phpunit.result.cache
+
+# Expo / React Native build output
+**/.expo/
+**/dist/
+**/web-build/
+**/android/
+**/ios/
+**/.metro-health-check*
+**/*.tsbuildinfo
+
+# EAS local state and generic build output
+**/.eas/
+**/build/
+*.apk
+*.aab
+
+# Local editor / OS noise
+.DS_Store
+Thumbs.db
+*.log
